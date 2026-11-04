@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>フォトモニター用 リサイズツール</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #1e293b;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .container {
+      max-width: 500px;
+      width: 100%;
+    }
+    h1 {
+      font-size: 1.25rem;
+      text-align: center;
+      margin-bottom: 4px;
+    }
+    p.subtitle {
+      font-size: 0.85rem;
+      color: #64748b;
+      text-align: center;
+      margin-top: 0;
+      margin-bottom: 20px;
+    }
+    .upload-area {
+      border: 2px dashed #cbd5e1;
+      border-radius: 12px;
+      background: var(--card-bg);
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .upload-area:active {
+      background: #f1f5f9;
+    }
+    .btn-select {
+      background: var(--primary);
+      color: white;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-weight: bold;
+      display: inline-block;
+      margin-top: 8px;
+    }
+    input[type="file"] {
+      display: none;
+    }
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .preview-card {
+      background: var(--card-bg);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 8px;
+    }
+    .preview-card img {
+      width: 100%;
+      height: 120px;
+      object-fit: cover;
+      border-radius: 4px;
+    }
+    .download-btn {
+      margin-top: 6px;
+      font-size: 0.75rem;
+      background: #10b981;
+      color: white;
+      text-decoration: none;
+      padding: 6px 10px;
+      border-radius: 4px;
+      width: 100%;
+      text-align: center;
+      box-sizing: border-box;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>フォトモニター用 リサイザー</h1>
+  <p class="subtitle">写真を 240×320 (320×240) に自動変換</p>
+
+  <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+    <div>📷 写真を選択（複数可）</div>
+    <div class="btn-select">ファイルを選ぶ</div>
+    <input type="file" id="fileInput" multiple accept="image/*">
+  </div>
+
+  <div class="preview-grid" id="previewGrid"></div>
+</div>
+
+<script>
+  const fileInput = document.getElementById('fileInput');
+  const previewGrid = document.getElementById('previewGrid');
+
+  fileInput.addEventListener('change', (e) => {
+    const files = e.target.files;
+    if (!files.length) return;
+
+    previewGrid.innerHTML = ''; // クリア
+
+    Array.from(files).forEach((file, index) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          processImage(img, file.name, index);
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  });
+
+  function processImage(img, originalName, index) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // 縦長か横長かでターゲット解像度を決定 (240x320 または 320x240)
+    const isPortrait = img.height >= img.width;
+    const targetW = isPortrait ? 240 : 320;
+    const targetH = isPortrait ? 320 : 240;
+
+    canvas.width = targetW;
+    canvas.height = targetH;
+
+    // 中央にフィットするようにトリミング計算 (Crop)
+    const sourceAspect = img.width / img.height;
+    const targetAspect = targetW / targetH;
+
+    let sx, sy, sWidth, sHeight;
+
+    if (sourceAspect > targetAspect) {
+      // 元画像の方が横長の場合：左右をカット
+      sHeight = img.height;
+      sWidth = img.height * targetAspect;
+      sx = (img.width - sWidth) / 2;
+      sy = 0;
+    } else {
+      // 元画像の方が縦長の場合：上下をカット
+      sWidth = img.width;
+      sHeight = img.width / targetAspect;
+      sx = 0;
+      sy = (img.height - sHeight) / 2;
+    }
+
+    // キャンバスへ描画
+    ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, targetW, targetH);
+
+    // JPEGデータURL化（画質 85%）
+    const resizedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+    // プレビューカードの作成
+    const card = document.createElement('div');
+    card.className = 'preview-card';
+
+    const previewImg = document.createElement('img');
+    previewImg.src = resizedDataUrl;
+
+    const downloadLink = document.createElement('a');
+    downloadLink.className = 'download-btn';
+    downloadLink.href = resizedDataUrl;
+    
+    // ファイル名の生成 (img_01_240x320.jpg 等)
+    const extIndex = originalName.lastIndexOf('.');
+    const baseName = extIndex !== -1 ? originalName.substring(0, extIndex) : originalName;
+    downloadLink.download = `${baseName}_${targetW}x${targetH}.jpg`;
+    downloadLink.innerText = '保存する';
+
+    card.appendChild(previewImg);
+    card.appendChild(downloadLink);
+    previewGrid.appendChild(card);
+  }
+</script>
+
+</body>
+</html>
