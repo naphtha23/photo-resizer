@@ -120,8 +120,8 @@
     }
     .canvas-container {
       position: relative;
-      width: 110px;
-      height: 150px;
+      width: 150px;
+      height: 110px; /* 横長プレビュー比率に変更 */
       background: #000;
       overflow: hidden;
       border-radius: 4px;
@@ -186,7 +186,7 @@
 
 <div class="container">
   <h1>フォトモニター用 リサイザー</h1>
-  <p class="subtitle">完全版：中央合わせ・色調調整・ZIP一括保存</p>
+  <p class="subtitle">初期設定：横長 (320×240) 対応版</p>
 
   <div class="upload-area" onclick="document.getElementById('fileInput').click()">
     <div>📷 写真を選択（複数可）</div>
@@ -235,17 +235,15 @@
   });
 
   function initImageItem(img, fileName, id) {
-    const isPortraitDefault = img.height >= img.width;
-    
     const item = {
       id: id,
       img: img,
       fileName: fileName,
-      orientation: isPortraitDefault ? 'portrait' : 'landscape',
+      orientation: 'landscape', // ★初期状態を「横長 (320x240)」に変更
       offsetX: 50,
       offsetY: 50,
-      brightness: 0,   // 明るさ (-50 ~ 50)
-      contrast: 0      // コントラスト (-50 ~ 50)
+      brightness: 0,
+      contrast: 0
     };
 
     imageItems.push(item);
@@ -271,8 +269,8 @@
         <div class="settings">
           <label>向き:
             <select onchange="updateProp(${item.id}, 'orientation', this.value)">
-              <option value="portrait" ${item.orientation === 'portrait' ? 'selected' : ''}>縦長 (240×320)</option>
               <option value="landscape" ${item.orientation === 'landscape' ? 'selected' : ''}>横長 (320×240)</option>
+              <option value="portrait" ${item.orientation === 'portrait' ? 'selected' : ''}>縦長 (240×320)</option>
             </select>
           </label>
           <div class="range-group">
@@ -322,7 +320,6 @@
       item.offsetY = 50;
       document.getElementById(`valX-${id}`).innerText = 50;
       document.getElementById(`valY-${id}`).innerText = 50;
-      // スライダー自体の表示も更新
       const card = document.getElementById(`card-${id}`);
       const ranges = card.querySelectorAll('input[type="range"]');
       ranges[0].value = 50;
@@ -364,7 +361,6 @@
     ctx.clearRect(0, 0, targetW, targetH);
     ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, targetW, targetH);
 
-    // 明るさ・コントラストの簡易フィルター適用
     if (item.brightness !== 0) {
       const imgData = ctx.getImageData(0, 0, targetW, targetH);
       const d = imgData.data;
@@ -397,7 +393,6 @@
       const base64Data = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
       
       const { w, h } = getTargetDimensions(item.orientation);
-      // 連番ファイル名を生成 (例: photo_01_240x320.jpg)
       const numStr = String(index + 1).padStart(2, '0');
       const newFileName = `${prefix}_${numStr}_${w}x${h}.jpg`;
 
