@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-    <!-- スマホのホーム画面用アイコンの設定 -->
-  <link rel="apple-touch-icon" href="./IMG_5385.jpeg">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>フォトモニター用 リサイズツール (完全版)</title>
+  <title>フォトモニター用 リサイズツール</title>
+  <!-- ホーム画面用アイコンの設定 -->
+  <link rel="apple-touch-icon" href="./icon.png">
+  <meta name="apple-mobile-web-app-title" content="フォトモニター">
+  
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root {
@@ -72,12 +74,20 @@
       gap: 8px;
       font-size: 0.85rem;
     }
-    .global-settings input[type="text"] {
+    .global-settings input[type="text"],
+    .global-settings input[type="number"] {
       padding: 6px;
       border: 1px solid #cbd5e1;
       border-radius: 4px;
       width: 100%;
       box-sizing: border-box;
+    }
+    .row-inputs {
+      display: flex;
+      gap: 12px;
+    }
+    .row-inputs > div {
+      flex: 1;
     }
     .btn-zip {
       background: #10b981;
@@ -112,8 +122,6 @@
       font-size: 0.85rem;
       font-weight: bold;
       word-break: break-all;
-      display: flex;
-      justify-content: space-between;
     }
     .editor-area {
       display: flex;
@@ -123,7 +131,7 @@
     .canvas-container {
       position: relative;
       width: 150px;
-      height: 110px; /* 横長プレビュー比率に変更 */
+      height: 110px;
       background: #000;
       overflow: hidden;
       border-radius: 4px;
@@ -167,7 +175,6 @@
     .btn-center:active {
       background: #cbd5e1;
     }
-    /* モーダルプレビュー用 */
     #modal {
       display: none;
       position: fixed;
@@ -188,7 +195,7 @@
 
 <div class="container">
   <h1>フォトモニター用 リサイザー</h1>
-  <p class="subtitle">初期設定：横長 (320×240) 対応版</p>
+  <p class="subtitle">拡大・中央合わせ・連番開始番号対応版</p>
 
   <div class="upload-area" onclick="document.getElementById('fileInput').click()">
     <div>📷 写真を選択（複数可）</div>
@@ -197,9 +204,18 @@
   </div>
 
   <div class="global-settings">
-    <label>📁 保存ファイル名の接頭辞（連番用）:
-      <input type="text" id="prefixInput" value="photo">
-    </label>
+    <div class="row-inputs">
+      <div>
+        <label>📁 接頭辞:
+          <input type="text" id="prefixInput" value="photo">
+        </label>
+      </div>
+      <div>
+        <label>🔢 開始番号:
+          <input type="number" id="startNumInput" value="1" min="0">
+        </label>
+      </div>
+    </div>
   </div>
 
   <button id="zipBtn" class="btn-zip" disabled onclick="downloadAllZip()">📦 連番付きZIPで一括保存</button>
@@ -207,7 +223,6 @@
   <div class="preview-list" id="previewList"></div>
 </div>
 
-<!-- 拡大モーダル -->
 <div id="modal" onclick="this.style.display='none'">
   <img id="modalImg" src="">
 </div>
@@ -241,11 +256,11 @@
       id: id,
       img: img,
       fileName: fileName,
-      orientation: 'landscape', // ★初期状態を「横長 (320x240)」に変更
-      offsetX: 50,
-      offsetY: 50,
-      brightness: 0,
-      contrast: 0
+      orientation: 'landscape',
+      zoom: 1,      // 拡大倍率 (1.0 ~ 3.0)
+      offsetX: 50,  // 横位置 (0 ~ 100)
+      offsetY: 50,  // 縦位置 (0 ~ 100)
+      brightness: 0
     };
 
     imageItems.push(item);
@@ -261,9 +276,7 @@
     card.id = `card-${item.id}`;
 
     card.innerHTML = `
-      <div class="card-header">
-        <span>${item.fileName}</span>
-      </div>
+      <div class="card-header">${item.fileName}</div>
       <div class="editor-area">
         <div class="canvas-container" onclick="openModal(${item.id})" title="タップして拡大">
           <canvas id="canvas-${item.id}"></canvas>
@@ -275,6 +288,10 @@
               <option value="portrait" ${item.orientation === 'portrait' ? 'selected' : ''}>縦長 (240×320)</option>
             </select>
           </label>
+          <div class="range-group">
+            <span>拡大 (ズーム): <span id="valZ-${item.id}">1.0</span>倍</span>
+            <input type="range" min="1" max="3" step="0.1" value="${item.zoom}" oninput="updateZoom(${item.id}, this.value)">
+          </div>
           <div class="range-group">
             <span>横位置: <span id="valX-${item.id}">${item.offsetX}</span>%</span>
             <input type="range" min="0" max="100" value="${item.offsetX}" oninput="updateOffset(${item.id}, 'x', this.value)">
@@ -305,6 +322,15 @@
     }
   }
 
+  function updateZoom(id, value) {
+    const item = imageItems.find(i => i.id === id);
+    if (item) {
+      item.zoom = parseFloat(value);
+      document.getElementById(`valZ-${id}`).innerText = item.zoom.toFixed(1);
+      updateCanvas(item);
+    }
+  }
+
   function updateOffset(id, axis, value) {
     const item = imageItems.find(i => i.id === id);
     if (item) {
@@ -324,8 +350,9 @@
       document.getElementById(`valY-${id}`).innerText = 50;
       const card = document.getElementById(`card-${id}`);
       const ranges = card.querySelectorAll('input[type="range"]');
-      ranges[0].value = 50;
+      // ranges[1] is offsetX, ranges[2] is offsetY
       ranges[1].value = 50;
+      ranges[2].value = 50;
       updateCanvas(item);
     }
   }
@@ -346,14 +373,18 @@
     const sourceAspect = img.width / img.height;
     const targetAspect = targetW / targetH;
 
-    let sWidth, sHeight;
+    let baseWidth, baseHeight;
     if (sourceAspect > targetAspect) {
-      sHeight = img.height;
-      sWidth = img.height * targetAspect;
+      baseHeight = img.height;
+      baseWidth = img.height * targetAspect;
     } else {
-      sWidth = img.width;
-      sHeight = img.width / targetAspect;
+      baseWidth = img.width;
+      baseHeight = img.width / targetAspect;
     }
+
+    // ズーム倍率を反映して切り抜きサイズを縮小
+    const sWidth = baseWidth / item.zoom;
+    const sHeight = baseHeight / item.zoom;
 
     const maxSx = img.width - sWidth;
     const maxSy = img.height - sHeight;
@@ -388,6 +419,7 @@
     const zip = new JSZip();
     const folder = zip.folder("photo_monitor_images");
     const prefix = document.getElementById('prefixInput').value || "photo";
+    const startNum = parseInt(document.getElementById('startNumInput').value) || 1;
 
     imageItems.forEach((item, index) => {
       const canvas = document.getElementById(`canvas-${item.id}`);
@@ -395,7 +427,9 @@
       const base64Data = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
       
       const { w, h } = getTargetDimensions(item.orientation);
-      const numStr = String(index + 1).padStart(2, '0');
+      // 指定された開始番号を基準にした連番を生成
+      const currentNum = startNum + index;
+      const numStr = String(currentNum).padStart(2, '0');
       const newFileName = `${prefix}_${numStr}_${w}x${h}.jpg`;
 
       folder.file(newFileName, base64Data, { base64: true });
