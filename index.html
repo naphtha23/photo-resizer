@@ -3,19 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>フォトモニター用 リサイズツール</title>
-  <!-- ホーム画面用アイコンの設定 -->
+  <title>フォトモニター用 リサイズ＆設定ツール</title>
   <link rel="apple-touch-icon" href="./icon.png">
   <meta name="apple-mobile-web-app-title" content="フォトモニター">
-  
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root {
       --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --success: #10b981;
       --bg: #f8fafc;
       --card-bg: #ffffff;
       --text: #1e293b;
+      --muted: #64748b;
+      --border: #cbd5e1;
     }
+    * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background-color: var(--bg);
@@ -27,7 +31,7 @@
       align-items: center;
     }
     .container {
-      max-width: 500px;
+      max-width: 540px;
       width: 100%;
     }
     h1 {
@@ -37,77 +41,135 @@
     }
     p.subtitle {
       font-size: 0.85rem;
-      color: #64748b;
+      color: var(--muted);
       text-align: center;
       margin-top: 0;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
     }
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .mode-tab {
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text);
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .mode-tab.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
     .upload-area {
-      border: 2px dashed #cbd5e1;
+      border: 2px dashed var(--border);
       border-radius: 12px;
       background: var(--card-bg);
-      padding: 20px;
+      padding: 18px;
       text-align: center;
       cursor: pointer;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
     .btn-select {
       background: var(--primary);
       color: white;
-      padding: 10px 20px;
+      padding: 9px 18px;
       border-radius: 8px;
       font-weight: bold;
       display: inline-block;
       margin-top: 8px;
     }
-    input[type="file"] {
-      display: none;
-    }
-    .global-settings {
+    input[type="file"] { display: none; }
+
+    .card-box {
       background: var(--card-bg);
       padding: 12px;
       border-radius: 8px;
-      margin-bottom: 16px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      font-size: 0.85rem;
+      gap: 10px;
+      font-size: 0.84rem;
     }
-    .global-settings input[type="text"],
-    .global-settings input[type="number"] {
-      padding: 6px;
-      border: 1px solid #cbd5e1;
-      border-radius: 4px;
-      width: 100%;
-      box-sizing: border-box;
+    .card-box h2 {
+      margin: 0;
+      font-size: 0.95rem;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 6px;
     }
     .row-inputs {
-      display: flex;
-      gap: 12px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
     }
-    .row-inputs > div {
-      flex: 1;
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    select,
+    textarea {
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      width: 100%;
+      background: #fff;
+      color: var(--text);
+      font-size: 0.85rem;
+    }
+    textarea {
+      min-height: 240px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
     }
     .btn-zip {
-      background: #10b981;
+      background: var(--success);
       color: white;
       border: none;
       padding: 12px 16px;
-      border-radius: 6px;
+      border-radius: 8px;
       font-weight: bold;
       cursor: pointer;
       width: 100%;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
+      font-size: 0.92rem;
     }
     .btn-zip:disabled {
-      background: #cbd5e1;
+      background: var(--border);
       cursor: not-allowed;
     }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn-sub {
+      background: #e2e8f0;
+      color: var(--text);
+      border: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-sub.primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-sub:active { background: #cbd5e1; }
+
     .preview-list {
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
     .preview-card {
       background: var(--card-bg);
@@ -119,10 +181,33 @@
       gap: 8px;
     }
     .card-header {
-      font-size: 0.85rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
       font-weight: bold;
-      word-break: break-all;
     }
+    .card-title {
+      word-break: break-all;
+      flex: 1;
+    }
+    .order-btns {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .order-btn {
+      background: #e2e8f0;
+      border: none;
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-size: 0.78rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .order-btn:disabled { opacity: 0.35; cursor: default; }
+
     .editor-area {
       display: flex;
       gap: 12px;
@@ -131,7 +216,7 @@
     .canvas-container {
       position: relative;
       width: 150px;
-      height: 110px;
+      height: 112px;
       background: #000;
       overflow: hidden;
       border-radius: 4px;
@@ -150,36 +235,15 @@
       gap: 6px;
       font-size: 0.78rem;
     }
-    select, input[type="range"] {
-      width: 100%;
-    }
-    select {
-      padding: 4px;
-      border-radius: 4px;
-      border: 1px solid #cbd5e1;
-    }
-    .range-group {
-      display: flex;
-      flex-direction: column;
-    }
-    .btn-center {
-      background: #e2e8f0;
-      border: none;
-      padding: 4px 8px;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      cursor: pointer;
-      align-self: flex-start;
-      margin-top: 2px;
-    }
-    .btn-center:active {
-      background: #cbd5e1;
-    }
+    input[type="range"] { width: 100%; }
+    .range-group { display: flex; flex-direction: column; }
+    .hint { font-size: 0.76rem; color: var(--muted); }
+
     #modal {
       display: none;
       position: fixed;
       top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(0,0,0,0.8);
+      background: rgba(0,0,0,0.82);
       justify-content: center;
       align-items: center;
       z-index: 1000;
@@ -195,32 +259,148 @@
 
 <div class="container">
   <h1>フォトモニター用 リサイザー</h1>
-  <p class="subtitle">拡大・中央合わせ・連番開始番号対応版</p>
+  <p class="subtitle">並べ替え・高画質化・config.txt連携・ZIP一括出力</p>
 
-  <div class="upload-area" onclick="document.getElementById('fileInput').click()">
-    <div>📷 写真を選択（複数可）</div>
-    <div class="btn-select">ファイルを選ぶ</div>
-    <input type="file" id="fileInput" multiple accept="image/*">
+  <div class="mode-tabs">
+    <button class="mode-tab active" data-panel="photos">📷 写真編集・並べ替え</button>
+    <button class="mode-tab" data-panel="config">⚙️ config.txt 設定</button>
   </div>
 
-  <div class="global-settings">
-    <div class="row-inputs">
-      <div>
-        <label>📁 接頭辞:
-          <input type="text" id="prefixInput" value="photo">
-        </label>
+  <!-- 写真タブ -->
+  <div id="panel-photos" class="panel active">
+    <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+      <div>📷 写真を選択（複数可）</div>
+      <div class="btn-select">ファイルを選ぶ</div>
+      <input type="file" id="fileInput" multiple accept="image/*">
+    </div>
+
+    <div class="card-box">
+      <h2>連番・出力設定</h2>
+      <div class="row-inputs">
+        <div>
+          <label>📁 接頭辞:
+            <input type="text" id="prefixInput" value="photo">
+          </label>
+        </div>
+        <div>
+          <label>🔢 開始番号:
+            <input type="number" id="startNumInput" value="1" min="0">
+          </label>
+        </div>
+        <div>
+          <label>💾 JPEG品質:
+            <select id="jpegQualitySelect">
+              <option value="0.90" selected>高画質 (0.90)</option>
+              <option value="0.85">標準 (0.85)</option>
+              <option value="0.94">最高画質 (0.94)</option>
+            </select>
+          </label>
+        </div>
       </div>
-      <div>
-        <label>🔢 開始番号:
-          <input type="number" id="startNumInput" value="1" min="0">
-        </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+        <input type="checkbox" id="includeConfigInZip" checked>
+        ZIP内に現在の <code>config.txt</code> も同梱する
+      </label>
+      <div class="btn-row">
+        <button class="btn-sub" onclick="sortByName()">🔤 ファイル名順に並べる</button>
+        <button class="btn-sub" onclick="reverseOrder()">🔄 並び順を反転</button>
+        <button class="btn-sub" onclick="applyRecommendedToAll()">✨ 全画像におすすめ画質適用</button>
       </div>
     </div>
+
+    <button id="zipBtn" class="btn-zip" disabled onclick="downloadAllZip()">📦 連番付きZIPで一括保存</button>
+
+    <div class="preview-list" id="previewList"></div>
   </div>
 
-  <button id="zipBtn" class="btn-zip" disabled onclick="downloadAllZip()">📦 連番付きZIPで一括保存</button>
+  <!-- config.txt タブ -->
+  <div id="panel-config" class="panel">
+    <div class="card-box">
+      <h2>config.txt フォーム設定</h2>
+      <div class="btn-row">
+        <button class="btn-sub" onclick="applyPreset('normal')">標準プリセット</button>
+        <button class="btn-sub" onclick="applyPreset('clock')">時計重視プリセット</button>
+        <button class="btn-sub" onclick="applyPreset('powersave')">省電力プリセット</button>
+      </div>
 
-  <div class="preview-list" id="previewList"></div>
+      <div class="row-inputs">
+        <div><label>WIFI_SSID:<input type="text" id="cfg_WIFI_SSID" value="YOUR_WIFI_SSID"></label></div>
+        <div><label>WIFI_PASSWORD:<input type="password" id="cfg_WIFI_PASSWORD" value="YOUR_WIFI_PASSWORD"></label></div>
+      </div>
+      <div class="row-inputs">
+        <div><label>NTP_SERVER:<input type="text" id="cfg_NTP_SERVER" value="ntp.nict.jp"></label></div>
+        <div>
+          <label>NTP_SYNC_ON_BOOT:
+            <select id="cfg_NTP_SYNC_ON_BOOT">
+              <option value="1" selected>1 (起動時同期)</option>
+              <option value="0">0 (起動時スキップ)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="row-inputs">
+        <div><label>SLIDE_SEC:<input type="number" id="cfg_SLIDE_SEC" min="1" max="3600" value="10"></label></div>
+        <div><label>TIMEOUT_MIN:<input type="number" id="cfg_TIMEOUT_MIN" min="0" max="720" value="15"></label></div>
+        <div><label>BRIGHTNESS:<input type="number" id="cfg_BRIGHTNESS" min="10" max="255" value="200"></label></div>
+      </div>
+      <div class="row-inputs">
+        <div><label>MIN_BRIGHT:<input type="number" id="cfg_MIN_BRIGHT" min="10" max="250" value="50"></label></div>
+        <div><label>MAX_BRIGHT:<input type="number" id="cfg_MAX_BRIGHT" min="60" max="255" value="255"></label></div>
+        <div><label>PAN_STEP_PX:<input type="number" id="cfg_PAN_STEP_PX" min="2" max="120" value="16"></label></div>
+      </div>
+      <div class="row-inputs">
+        <div>
+          <label>RANDOM:
+            <select id="cfg_RANDOM">
+              <option value="0" selected>0 (順番)</option>
+              <option value="1">1 (ランダム)</option>
+            </select>
+          </label>
+        </div>
+        <div><label>START_INDEX:<input type="number" id="cfg_START_INDEX" min="0" max="199" value="0"></label></div>
+        <div>
+          <label>CLOCK:
+            <select id="cfg_CLOCK">
+              <option value="1" selected>1 (表示)</option>
+              <option value="0">0 (非表示)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="row-inputs">
+        <div>
+          <label>CLOCK_POS:
+            <select id="cfg_CLOCK_POS">
+              <option value="BR" selected>BR (右下)</option>
+              <option value="BL">BL (左下)</option>
+              <option value="TR">TR (右上)</option>
+              <option value="TL">TL (左上)</option>
+            </select>
+          </label>
+        </div>
+        <div><label>CLOCK_SHIFT_PX:<input type="number" id="cfg_CLOCK_SHIFT_PX" min="0" max="8" value="2"></label></div>
+        <div>
+          <label>CLOCK_BG:
+            <select id="cfg_CLOCK_BG">
+              <option value="1" selected>1 (黒背景あり)</option>
+              <option value="0">0 (背景なし)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-box">
+      <h2>config.txt プレビュー・出力</h2>
+      <textarea id="configTextarea"></textarea>
+      <div class="btn-row">
+        <button class="btn-sub primary" onclick="copyConfigText()">📋 コピー</button>
+        <button class="btn-sub" onclick="downloadConfigOnly()">💾 config.txt 保存</button>
+        <button class="btn-sub" onclick="syncTextToForm()">↩ テキストから反映</button>
+      </div>
+      <div id="configStatus" class="hint">フォーム変更は自動でテキストに反映されます。</div>
+    </div>
+  </div>
 </div>
 
 <div id="modal" onclick="this.style.display='none'">
@@ -228,27 +408,41 @@
 </div>
 
 <script>
-  let imageItems = [];
+  // 小型TFT液晶向けおすすめ画質初期値
+  const DEFAULT_BRIGHTNESS = 106; // %
+  const DEFAULT_CONTRAST   = 112; // %
+  const DEFAULT_SATURATION = 115; // %
 
+  let imageItems = [];
+  let nextItemId = 1;
+
+  // タブ切替
+  document.querySelectorAll('.mode-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('panel-' + tab.dataset.panel).classList.add('active');
+    });
+  });
+
+  // ファイル追加（既存リストへの追記にも対応）
   document.getElementById('fileInput').addEventListener('change', (e) => {
-    const files = e.target.files;
+    const files = Array.from(e.target.files);
     if (!files.length) return;
 
-    const listContainer = document.getElementById('previewList');
-    listContainer.innerHTML = '';
-    imageItems = [];
-
-    Array.from(files).forEach((file, index) => {
+    files.forEach((file) => {
       const reader = new FileReader();
       reader.onload = (event) => {
         const img = new Image();
         img.onload = () => {
-          initImageItem(img, file.name, index);
+          initImageItem(img, file.name, nextItemId++);
         };
         img.src = event.target.result;
       };
       reader.readAsDataURL(file);
     });
+    e.target.value = '';
   });
 
   function initImageItem(img, fileName, id) {
@@ -257,104 +451,152 @@
       img: img,
       fileName: fileName,
       orientation: 'landscape',
-      zoom: 1,      // 拡大倍率 (1.0 ~ 3.0)
-      offsetX: 50,  // 横位置 (0 ~ 100)
-      offsetY: 50,  // 縦位置 (0 ~ 100)
-      brightness: 0
+      zoom: 1.0,
+      offsetX: 50,
+      offsetY: 50,
+      brightness: DEFAULT_BRIGHTNESS,
+      contrast: DEFAULT_CONTRAST,
+      saturation: DEFAULT_SATURATION
     };
-
     imageItems.push(item);
-    renderCard(item);
+    renderAllCards();
     document.getElementById('zipBtn').disabled = false;
   }
 
-  function renderCard(item) {
+  function renderAllCards() {
     const listContainer = document.getElementById('previewList');
-    
-    const card = document.createElement('div');
-    card.className = 'preview-card';
-    card.id = `card-${item.id}`;
+    listContainer.innerHTML = '';
 
-    card.innerHTML = `
-      <div class="card-header">${item.fileName}</div>
-      <div class="editor-area">
-        <div class="canvas-container" onclick="openModal(${item.id})" title="タップして拡大">
-          <canvas id="canvas-${item.id}"></canvas>
-        </div>
-        <div class="settings">
-          <label>向き:
-            <select onchange="updateProp(${item.id}, 'orientation', this.value)">
-              <option value="landscape" ${item.orientation === 'landscape' ? 'selected' : ''}>横長 (320×240)</option>
-              <option value="portrait" ${item.orientation === 'portrait' ? 'selected' : ''}>縦長 (240×320)</option>
-            </select>
-          </label>
-          <div class="range-group">
-            <span>拡大 (ズーム): <span id="valZ-${item.id}">1.0</span>倍</span>
-            <input type="range" min="1" max="3" step="0.1" value="${item.zoom}" oninput="updateZoom(${item.id}, this.value)">
-          </div>
-          <div class="range-group">
-            <span>横位置: <span id="valX-${item.id}">${item.offsetX}</span>%</span>
-            <input type="range" min="0" max="100" value="${item.offsetX}" oninput="updateOffset(${item.id}, 'x', this.value)">
-          </div>
-          <div class="range-group">
-            <span>縦位置: <span id="valY-${item.id}">${item.offsetY}</span>%</span>
-            <input type="range" min="0" max="100" value="${item.offsetY}" oninput="updateOffset(${item.id}, 'y', this.value)">
-          </div>
-          <button class="btn-center" onclick="centerCrop(${item.id})">🎯 中央合わせ</button>
-          <div class="range-group">
-            <span>明るさ: <span id="valB-${item.id}">${item.brightness}</span></span>
-            <input type="range" min="-50" max="50" value="${item.brightness}" oninput="updateProp(${item.id}, 'brightness', this.value)">
+    imageItems.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'preview-card';
+      card.id = `card-${item.id}`;
+
+      card.innerHTML = `
+        <div class="card-header">
+          <div class="card-title">#${idx + 1} ${item.fileName}</div>
+          <div class="order-btns">
+            <button class="order-btn" onclick="moveItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="上へ">↑</button>
+            <button class="order-btn" onclick="moveItem(${idx}, 1)" ${idx === imageItems.length - 1 ? 'disabled' : ''} title="下へ">↓</button>
           </div>
         </div>
-      </div>
-    `;
+        <div class="editor-area">
+          <div class="canvas-container" onclick="openModal(${item.id})" title="タップして拡大">
+            <canvas id="canvas-${item.id}"></canvas>
+          </div>
+          <div class="settings">
+            <label>向き:
+              <select onchange="updateProp(${item.id}, 'orientation', this.value)">
+                <option value="landscape" ${item.orientation === 'landscape' ? 'selected' : ''}>横長 (320×240)</option>
+                <option value="portrait" ${item.orientation === 'portrait' ? 'selected' : ''}>縦長 (240×320)</option>
+              </select>
+            </label>
+            <div class="range-group">
+              <span>拡大 (ズーム): <span id="valZ-${item.id}">${item.zoom.toFixed(1)}</span>倍</span>
+              <input type="range" min="1" max="3" step="0.1" value="${item.zoom}" oninput="updateZoom(${item.id}, this.value)">
+            </div>
+            <div class="range-group">
+              <span>横位置: <span id="valX-${item.id}">${item.offsetX}</span>%</span>
+              <input type="range" min="0" max="100" value="${item.offsetX}" oninput="updateOffset(${item.id}, 'x', this.value)">
+            </div>
+            <div class="range-group">
+              <span>縦位置: <span id="valY-${item.id}">${item.offsetY}</span>%</span>
+              <input type="range" min="0" max="100" value="${item.offsetY}" oninput="updateOffset(${item.id}, 'y', this.value)">
+            </div>
+            <button class="order-btn" style="align-self:flex-start;" onclick="centerCrop(${item.id})">🎯 中央合わせ</button>
+            <div class="range-group">
+              <span>明るさ: <span id="valB-${item.id}">${item.brightness}</span>%</span>
+              <input type="range" min="70" max="140" value="${item.brightness}" oninput="updateProp(${item.id}, 'brightness', this.value)">
+            </div>
+            <div class="range-group">
+              <span>コントラスト: <span id="valC-${item.id}">${item.contrast}</span>%</span>
+              <input type="range" min="70" max="150" value="${item.contrast}" oninput="updateProp(${item.id}, 'contrast', this.value)">
+            </div>
+            <div class="range-group">
+              <span>彩度: <span id="valS-${item.id}">${item.saturation}</span>%</span>
+              <input type="range" min="50" max="160" value="${item.saturation}" oninput="updateProp(${item.id}, 'saturation', this.value)">
+            </div>
+          </div>
+        </div>
+      `;
 
-    listContainer.appendChild(card);
-    updateCanvas(item);
+      listContainer.appendChild(card);
+      updateCanvas(item);
+    });
+  }
+
+  function moveItem(index, delta) {
+    const target = index + delta;
+    if (target < 0 || target >= imageItems.length) return;
+    const [moved] = imageItems.splice(index, 1);
+    imageItems.splice(target, 0, moved);
+    renderAllCards();
+  }
+
+  function sortByName() {
+    imageItems.sort((a, b) => a.fileName.localeCompare(b.fileName));
+    renderAllCards();
+  }
+
+  function reverseOrder() {
+    imageItems.reverse();
+    renderAllCards();
+  }
+
+  function applyRecommendedToAll() {
+    imageItems.forEach(item => {
+      item.brightness = DEFAULT_BRIGHTNESS;
+      item.contrast = DEFAULT_CONTRAST;
+      item.saturation = DEFAULT_SATURATION;
+    });
+    renderAllCards();
   }
 
   function updateProp(id, key, value) {
     const item = imageItems.find(i => i.id === id);
-    if (item) {
-      item[key] = key === 'orientation' ? value : parseInt(value);
-      if(key === 'brightness') document.getElementById(`valB-${id}`).innerText = value;
-      updateCanvas(item);
+    if (!item) return;
+    if (key === 'orientation') {
+      item.orientation = value;
+    } else {
+      item[key] = parseInt(value, 10);
+      if (key === 'brightness') document.getElementById(`valB-${id}`).innerText = value;
+      if (key === 'contrast')   document.getElementById(`valC-${id}`).innerText = value;
+      if (key === 'saturation') document.getElementById(`valS-${id}`).innerText = value;
     }
+    updateCanvas(item);
   }
 
   function updateZoom(id, value) {
     const item = imageItems.find(i => i.id === id);
-    if (item) {
-      item.zoom = parseFloat(value);
-      document.getElementById(`valZ-${id}`).innerText = item.zoom.toFixed(1);
-      updateCanvas(item);
-    }
+    if (!item) return;
+    item.zoom = parseFloat(value);
+    document.getElementById(`valZ-${id}`).innerText = item.zoom.toFixed(1);
+    updateCanvas(item);
   }
 
   function updateOffset(id, axis, value) {
     const item = imageItems.find(i => i.id === id);
-    if (item) {
-      if (axis === 'x') item.offsetX = parseInt(value);
-      if (axis === 'y') item.offsetY = parseInt(value);
-      document.getElementById(`val${axis.toUpperCase()}-${id}`).innerText = value;
-      updateCanvas(item);
-    }
+    if (!item) return;
+    if (axis === 'x') item.offsetX = parseInt(value, 10);
+    if (axis === 'y') item.offsetY = parseInt(value, 10);
+    document.getElementById(`val${axis.toUpperCase()}-${id}`).innerText = value;
+    updateCanvas(item);
   }
 
   function centerCrop(id) {
     const item = imageItems.find(i => i.id === id);
-    if (item) {
-      item.offsetX = 50;
-      item.offsetY = 50;
-      document.getElementById(`valX-${id}`).innerText = 50;
-      document.getElementById(`valY-${id}`).innerText = 50;
-      const card = document.getElementById(`card-${id}`);
-      const ranges = card.querySelectorAll('input[type="range"]');
-      // ranges[1] is offsetX, ranges[2] is offsetY
+    if (!item) return;
+    item.offsetX = 50;
+    item.offsetY = 50;
+    document.getElementById(`valX-${id}`).innerText = 50;
+    document.getElementById(`valY-${id}`).innerText = 50;
+    const card = document.getElementById(`card-${id}`);
+    const ranges = card.querySelectorAll('input[type="range"]');
+    if (ranges.length >= 3) {
       ranges[1].value = 50;
       ranges[2].value = 50;
-      updateCanvas(item);
     }
+    updateCanvas(item);
   }
 
   function getTargetDimensions(orientation) {
@@ -363,6 +605,7 @@
 
   function updateCanvas(item) {
     const canvas = document.getElementById(`canvas-${item.id}`);
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const { w: targetW, h: targetH } = getTargetDimensions(item.orientation);
 
@@ -382,52 +625,148 @@
       baseHeight = img.width / targetAspect;
     }
 
-    // ズーム倍率を反映して切り抜きサイズを縮小
     const sWidth = baseWidth / item.zoom;
     const sHeight = baseHeight / item.zoom;
 
-    const maxSx = img.width - sWidth;
-    const maxSy = img.height - sHeight;
+    const maxSx = Math.max(0, img.width - sWidth);
+    const maxSy = Math.max(0, img.height - sHeight);
     const sx = maxSx * (item.offsetX / 100);
     const sy = maxSy * (item.offsetY / 100);
 
     ctx.clearRect(0, 0, targetW, targetH);
+    ctx.save();
+    ctx.filter = `brightness(${item.brightness}%) contrast(${item.contrast}%) saturate(${item.saturation}%)`;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, targetW, targetH);
-
-    if (item.brightness !== 0) {
-      const imgData = ctx.getImageData(0, 0, targetW, targetH);
-      const d = imgData.data;
-      const b = item.brightness * 2;
-      for (let i = 0; i < d.length; i += 4) {
-        d[i]     = Math.min(255, Math.max(0, d[i]     + b));
-        d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + b));
-        d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + b));
-      }
-      ctx.putImageData(imgData, 0, 0);
-    }
+    ctx.restore();
   }
 
   function openModal(id) {
     const canvas = document.getElementById(`canvas-${id}`);
     const modal = document.getElementById('modal');
     const modalImg = document.getElementById('modalImg');
-    modalImg.src = canvas.toDataURL('image/jpeg', 0.9);
+    modalImg.src = canvas.toDataURL('image/jpeg', 0.92);
     modal.style.display = 'flex';
   }
 
+  // --- config.txt 連携 ---
+  const cfgKeys = [
+    'WIFI_SSID', 'WIFI_PASSWORD', 'NTP_SERVER', 'NTP_SYNC_ON_BOOT',
+    'SLIDE_SEC', 'TIMEOUT_MIN', 'BRIGHTNESS', 'MIN_BRIGHT', 'MAX_BRIGHT',
+    'PAN_STEP_PX', 'RANDOM', 'START_INDEX', 'CLOCK', 'CLOCK_POS',
+    'CLOCK_SHIFT_PX', 'CLOCK_BG'
+  ];
+
+  function buildConfigText() {
+    const v = id => document.getElementById('cfg_' + id).value;
+    return [
+      '# ESP32 Photo Frame Config (/config.txt)',
+      `WIFI_SSID=${v('WIFI_SSID')}`,
+      `WIFI_PASSWORD=${v('WIFI_PASSWORD')}`,
+      `NTP_SERVER=${v('NTP_SERVER')}`,
+      `NTP_SYNC_ON_BOOT=${v('NTP_SYNC_ON_BOOT')}`,
+      '',
+      `SLIDE_SEC=${v('SLIDE_SEC')}`,
+      `TIMEOUT_MIN=${v('TIMEOUT_MIN')}`,
+      `BRIGHTNESS=${v('BRIGHTNESS')}`,
+      `MIN_BRIGHT=${v('MIN_BRIGHT')}`,
+      `MAX_BRIGHT=${v('MAX_BRIGHT')}`,
+      `PAN_STEP_PX=${v('PAN_STEP_PX')}`,
+      `RANDOM=${v('RANDOM')}`,
+      `START_INDEX=${v('START_INDEX')}`,
+      '',
+      `CLOCK=${v('CLOCK')}`,
+      `CLOCK_POS=${v('CLOCK_POS')}`,
+      `CLOCK_SHIFT_PX=${v('CLOCK_SHIFT_PX')}`,
+      `CLOCK_BG=${v('CLOCK_BG')}`
+    ].join('\n');
+  }
+
+  function syncFormToText() {
+    document.getElementById('configTextarea').value = buildConfigText();
+  }
+
+  function syncTextToForm() {
+    const lines = document.getElementById('configTextarea').value.split(/\r?\n/);
+    lines.forEach(raw => {
+      const line = raw.replace(/＝/g, '=').trim();
+      if (!line || line.startsWith('#')) return;
+      const eq = line.indexOf('=');
+      if (eq <= 0) return;
+      const key = line.slice(0, eq).trim().toUpperCase();
+      const val = line.slice(eq + 1).trim();
+      const el = document.getElementById('cfg_' + key);
+      if (el) el.value = val;
+    });
+    document.getElementById('configStatus').innerText = 'テキストの内容をフォームへ反映しました。';
+  }
+
+  function applyPreset(name) {
+    if (name === 'normal') {
+      document.getElementById('cfg_SLIDE_SEC').value = 10;
+      document.getElementById('cfg_TIMEOUT_MIN').value = 15;
+      document.getElementById('cfg_BRIGHTNESS').value = 200;
+      document.getElementById('cfg_CLOCK').value = '1';
+      document.getElementById('cfg_NTP_SYNC_ON_BOOT').value = '1';
+    } else if (name === 'clock') {
+      document.getElementById('cfg_SLIDE_SEC').value = 30;
+      document.getElementById('cfg_TIMEOUT_MIN').value = 0;
+      document.getElementById('cfg_BRIGHTNESS').value = 160;
+      document.getElementById('cfg_CLOCK').value = '1';
+      document.getElementById('cfg_CLOCK_SHIFT_PX').value = 3;
+    } else if (name === 'powersave') {
+      document.getElementById('cfg_SLIDE_SEC').value = 15;
+      document.getElementById('cfg_TIMEOUT_MIN').value = 5;
+      document.getElementById('cfg_BRIGHTNESS').value = 120;
+      document.getElementById('cfg_NTP_SYNC_ON_BOOT').value = '0';
+    }
+    syncFormToText();
+    document.getElementById('configStatus').innerText = 'プリセットを反映しました。';
+  }
+
+  async function copyConfigText() {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('configTextarea').value);
+      document.getElementById('configStatus').innerText = 'config.txt をクリップボードにコピーしました。';
+    } catch {
+      document.getElementById('configStatus').innerText = 'コピーに失敗しました。手動でコピーしてください。';
+    }
+  }
+
+  function downloadConfigOnly() {
+    const blob = new Blob([document.getElementById('configTextarea').value], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'config.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  cfgKeys.forEach(k => {
+    const el = document.getElementById('cfg_' + k);
+    if (el) {
+      el.addEventListener('input', syncFormToText);
+      el.addEventListener('change', syncFormToText);
+    }
+  });
+
   async function downloadAllZip() {
     const zip = new JSZip();
-    const folder = zip.folder("photo_monitor_images");
-    const prefix = document.getElementById('prefixInput').value || "photo";
-    const startNum = parseInt(document.getElementById('startNumInput').value) || 1;
+    const folder = zip.folder('photo_monitor_images');
+    const prefix = document.getElementById('prefixInput').value || 'photo';
+    const startNum = parseInt(document.getElementById('startNumInput').value, 10) || 1;
+    const quality = parseFloat(document.getElementById('jpegQualitySelect').value) || 0.90;
 
     imageItems.forEach((item, index) => {
       const canvas = document.getElementById(`canvas-${item.id}`);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-      const base64Data = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
-      
+      const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      const base64Data = dataUrl.replace(/^data:image\/jpeg;base64,/, '');
+
       const { w, h } = getTargetDimensions(item.orientation);
-      // 指定された開始番号を基準にした連番を生成
       const currentNum = startNum + index;
       const numStr = String(currentNum).padStart(2, '0');
       const newFileName = `${prefix}_${numStr}_${w}x${h}.jpg`;
@@ -435,15 +774,22 @@
       folder.file(newFileName, base64Data, { base64: true });
     });
 
-    const content = await zip.generateAsync({ type: "blob" });
+    if (document.getElementById('includeConfigInZip').checked) {
+      folder.file('config.txt', document.getElementById('configTextarea').value);
+    }
+
+    const content = await zip.generateAsync({ type: 'blob' });
     const url = URL.createObjectURL(content);
     const a = document.createElement('a');
     a.href = url;
-    a.download = "photo_monitor_images.zip";
+    a.download = 'photo_monitor_images.zip';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
+
+  syncFormToText();
 </script>
 
 </body>
