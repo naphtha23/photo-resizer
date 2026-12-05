@@ -196,7 +196,7 @@
     .card-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       gap: 8px;
       font-size: 0.84rem;
       font-weight: bold;
@@ -204,6 +204,12 @@
     .card-title {
       word-break: break-all;
       flex: 1;
+    }
+    .card-date {
+      font-size: 0.72rem;
+      font-weight: normal;
+      color: var(--muted);
+      margin-top: 2px;
     }
     .order-btns {
       display: flex;
@@ -272,7 +278,7 @@
 
 <div class="container">
   <h1>フォトモニター用 リサイザー</h1>
-  <p class="subtitle">並べ替え・高画質化・config.txt連携・ZIP一括出力</p>
+  <p class="subtitle">撮影日順ソート・高画質化・config.txt連携・ZIP一括出力</p>
 
   <div class="mode-tabs">
     <button class="mode-tab active" data-panel="photos">📷 写真編集・並べ替え</button>
@@ -284,12 +290,12 @@
     <div class="upload-area" onclick="document.getElementById('fileInput').click()">
       <div>📷 写真を選択（複数可）</div>
       <div class="btn-select">ファイルを選ぶ</div>
-      <div class="field-desc" style="margin-top:6px;">SDカードはファイル名順で再生されます。追加後に ↑↓ で順番を整えられます。</div>
+      <div class="field-desc" style="margin-top:6px;">読み込み時にEXIF撮影日時（無ければファイル更新日時）から自動で古い順に並べ替えます。</div>
       <input type="file" id="fileInput" multiple accept="image/*">
     </div>
 
     <div class="card-box">
-      <h2>連番・出力設定</h2>
+      <h2>連番・並べ替え・出力設定</h2>
       <div class="field-grid">
         <div class="field">
           <label class="field-label" for="prefixInput">📁 接頭辞</label>
@@ -321,10 +327,13 @@
       </div>
 
       <div class="btn-row">
-        <button class="btn-sub" onclick="sortByName()">🔤 ファイル名順に並べる</button>
+        <button class="btn-sub" onclick="sortByShootDate('asc')">📅 撮影日順（古→新）</button>
+        <button class="btn-sub" onclick="sortByShootDate('desc')">📅 撮影日順（新→古）</button>
+        <button class="btn-sub" onclick="sortByName()">🔤 ファイル名順</button>
         <button class="btn-sub" onclick="reverseOrder()">🔄 並び順を反転</button>
         <button class="btn-sub" onclick="applyRecommendedToAll()">✨ 全画像におすすめ画質適用</button>
       </div>
+      <span id="sortStatus" class="field-desc">写真を追加すると自動で撮影日順（古→新）に並びます。個別カード右上の ↑↓ でも微調整できます。</span>
       <span class="field-desc">おすすめ初期値：明るさ 106% / コントラスト 112% / 彩度 115%（小型液晶の視認性・発色補正用）。</span>
     </div>
 
@@ -487,6 +496,134 @@
   let imageItems = [];
   let nextItemId = 1;
 
+  // --- EXIF 撮影日時抽出 ---
+  function extractExifShootDate(arrayBuffer) {
+    const view = new DataView(arrayBuffer);
+    if (view.byteLength < 12 || view.getUint16(0, false) !== 0xFFD8) {
+      return null;
+    }
+
+    let offset = 2;
+    while (offset + 4 <= view.byteLength) {
+      const marker = view.getUint16(offset, false);
+      offset += 2;
+
+      if (marker === 0xFFDA) break;
+
+      if ((marker & 0xFF00) === 0xFF00) {
+        const segLen = view.getUint16(offset, false);
+        if (marker === 0xFFE1 && segLen >= 10) {
+          const isExif =
+            view.getUint8(offset + 2) === 0x45 &&
+            view.getUint8(offset + 3) === 0x78 &&
+            view.getUint8(offset + 4) === 0x69 &&
+            view.getUint8(offset + 5) === 0x66;
+          if (isExif) {
+            const dateStr = parseTiffForDate(view, offset + 8, offset + segLen);
+            if (dateStr) {
+              const parsed = parseExifDateString(dateStr);
+              if (parsed) return parsed;
+            }
+          }
+        }
+        offset += segLen;
+      } else {
+        break;
+      }
+    }
+    return null;
+  }
+
+  function parseTiffForDate(view, tiffStart, maxOffset) {
+    if (tiffStart + 8 > maxOffset) return null;
+    const byteOrder = view.getUint16(tiffStart, false);
+    const little = byteOrder === 0x4949;
+    if (!little && byteOrder !== 0x4D4D) return null;
+
+    const readU16 = pos => view.getUint16(pos, little);
+    const readU32 = pos => view.getUint32(pos, little);
+
+    const ifd0Offset = readU32(tiffStart + 4);
+    let dateOriginal = null;
+    let dateFallback = null;
+    let exifIfdOffset = null;
+
+    function scanIfd(ifdRelOffset) {
+      const ifdPos = tiffStart + ifdRelOffset;
+      if (ifdPos + 2 > maxOffset) return;
+      const count = readU16(ifdPos);
+      for (let i = 0; i < count; i++) {
+        const entryPos = ifdPos + 2 + i * 12;
+        if (entryPos + 12 > maxOffset) break;
+        const tag = readU16(entryPos);
+        const type = readU16(entryPos + 2);
+        const numVal = readU32(entryPos + 4);
+        const valOrOff = readU32(entryPos + 8);
+
+        if (type === 2 && numVal >= 19 && numVal <= 32) {
+          const strPos = (numVal <= 4) ? (entryPos + 8) : (tiffStart + valOrOff);
+          if (strPos + 19 <= maxOffset) {
+            let s = '';
+            for (let c = 0; c < 19; c++) {
+              s += String.fromCharCode(view.getUint8(strPos + c));
+            }
+            if (tag === 0x9003) dateOriginal = s;
+            else if (tag === 0x0132 && !dateFallback) dateFallback = s;
+          }
+        } else if (tag === 0x8769) {
+          exifIfdOffset = valOrOff;
+        }
+      }
+    }
+
+    scanIfd(ifd0Offset);
+    if (exifIfdOffset) {
+      scanIfd(exifIfdOffset);
+    }
+    return dateOriginal || dateFallback;
+  }
+
+  function parseExifDateString(str) {
+    const m = str.match(/^(\d{4}):(\d{2}):(\d{2})[ :](\d{2}):(\d{2}):(\d{2})/);
+    if (!m) return null;
+    const d = new Date(
+      Number(m[1]),
+      Number(m[2]) - 1,
+      Number(m[3]),
+      Number(m[4]),
+      Number(m[5]),
+      Number(m[6])
+    );
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function formatDateLabel(ts, hasExif) {
+    if (!ts) return '日時不明';
+    const d = new Date(ts);
+    const pad = n => String(n).padStart(2, '0');
+    const prefix = hasExif ? '撮影' : '更新';
+    return `${prefix}: ${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = e => resolve(e.target.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadHtmlImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+  }
+
+  // タブ切替
   document.querySelectorAll('.mode-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
@@ -496,40 +633,60 @@
     });
   });
 
-  document.getElementById('fileInput').addEventListener('change', (e) => {
+  // ファイル追加時に撮影日時を取得し、自動で古い順にソート
+  document.getElementById('fileInput').addEventListener('change', async (e) => {
     const files = Array.from(e.target.files);
     if (!files.length) return;
 
-    files.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          initImageItem(img, file.name, nextItemId++);
-        };
-        img.src = event.target.result;
-      };
-      reader.readAsDataURL(file);
-    });
+    document.getElementById('sortStatus').innerText = '撮影日時を読み込み中...';
+
+    for (const file of files) {
+      try {
+        const [buf, dataUrl] = await Promise.all([
+          file.arrayBuffer(),
+          readFileAsDataUrl(file)
+        ]);
+        const img = await loadHtmlImage(dataUrl);
+        const exifDate = extractExifShootDate(buf);
+        const shootTime = exifDate ? exifDate.getTime() : (file.lastModified || 0);
+
+        imageItems.push({
+          id: nextItemId++,
+          img: img,
+          fileName: file.name,
+          shootTime: shootTime,
+          hasExif: Boolean(exifDate),
+          dateLabel: formatDateLabel(shootTime, Boolean(exifDate)),
+          orientation: 'landscape',
+          zoom: 1.0,
+          offsetX: 50,
+          offsetY: 50,
+          brightness: DEFAULT_BRIGHTNESS,
+          contrast: DEFAULT_CONTRAST,
+          saturation: DEFAULT_SATURATION
+        });
+      } catch (err) {
+        console.error('Failed to load file:', file.name, err);
+      }
+    }
+
     e.target.value = '';
+    if (imageItems.length > 0) {
+      document.getElementById('zipBtn').disabled = false;
+      sortByShootDate('asc');
+    }
   });
 
-  function initImageItem(img, fileName, id) {
-    const item = {
-      id: id,
-      img: img,
-      fileName: fileName,
-      orientation: 'landscape',
-      zoom: 1.0,
-      offsetX: 50,
-      offsetY: 50,
-      brightness: DEFAULT_BRIGHTNESS,
-      contrast: DEFAULT_CONTRAST,
-      saturation: DEFAULT_SATURATION
-    };
-    imageItems.push(item);
+  function sortByShootDate(order) {
+    imageItems.sort((a, b) => {
+      if (a.shootTime !== b.shootTime) {
+        return order === 'desc' ? (b.shootTime - a.shootTime) : (a.shootTime - b.shootTime);
+      }
+      return a.fileName.localeCompare(b.fileName);
+    });
+    document.getElementById('sortStatus').innerText =
+      order === 'desc' ? '撮影日順（新しい順）に並べ替えました。' : '撮影日順（古い順）に並べ替えました。';
     renderAllCards();
-    document.getElementById('zipBtn').disabled = false;
   }
 
   function renderAllCards() {
@@ -543,7 +700,10 @@
 
       card.innerHTML = `
         <div class="card-header">
-          <div class="card-title">#${idx + 1} ${item.fileName}</div>
+          <div class="card-title">
+            <div>#${idx + 1} ${item.fileName}</div>
+            <div class="card-date">${item.dateLabel}</div>
+          </div>
           <div class="order-btns">
             <button class="order-btn" onclick="moveItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="上へ">↑</button>
             <button class="order-btn" onclick="moveItem(${idx}, 1)" ${idx === imageItems.length - 1 ? 'disabled' : ''} title="下へ">↓</button>
@@ -607,16 +767,19 @@
     if (target < 0 || target >= imageItems.length) return;
     const [moved] = imageItems.splice(index, 1);
     imageItems.splice(target, 0, moved);
+    document.getElementById('sortStatus').innerText = '手動で並び順を調整しました。';
     renderAllCards();
   }
 
   function sortByName() {
     imageItems.sort((a, b) => a.fileName.localeCompare(b.fileName));
+    document.getElementById('sortStatus').innerText = 'ファイル名順に並べ替えました。';
     renderAllCards();
   }
 
   function reverseOrder() {
     imageItems.reverse();
+    document.getElementById('sortStatus').innerText = '現在の並び順を反転しました。';
     renderAllCards();
   }
 
