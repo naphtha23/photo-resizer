@@ -539,6 +539,14 @@
   let imageItems = [];
   let nextItemId = 1;
 
+  function getTodayStamp() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}${m}${d}`;
+  }
+
   function extractExifShootDate(arrayBuffer) {
     const view = new DataView(arrayBuffer);
     if (view.byteLength < 12 || view.getUint16(0, false) !== 0xFFD8) {
@@ -1202,7 +1210,9 @@
     if (imageItems.length === 0) return;
 
     const zip = new JSZip();
-    const folder = zip.folder('photo_monitor_images');
+    const stamp = getTodayStamp();
+    const baseName = `photo_monitor_images_${stamp}`;
+    const folder = zip.folder(baseName);
     const quality = parseFloat(document.getElementById('jpegQualitySelect').value) || 0.90;
 
     imageItems.forEach((item, index) => {
@@ -1222,7 +1232,7 @@
     const url = URL.createObjectURL(content);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'photo_monitor_images.zip';
+    a.download = `${baseName}.zip`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
