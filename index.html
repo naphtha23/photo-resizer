@@ -110,7 +110,7 @@
     }
     .field-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
       gap: 12px;
     }
     .field {
@@ -315,7 +315,7 @@
 
 <div class="container">
   <h1>フォトモニター用 リサイザー</h1>
-  <p class="subtitle">撮影日順ソート・1以下縮小黒余白・高画質化・config.txt連携</p>
+  <p class="subtitle">撮影日順ソート・縦横比維持縮小黒余白・高画質化・config.txt連携</p>
 
   <div class="mode-tabs">
     <button class="mode-tab active" data-panel="photos">📷 写真編集・並べ替え</button>
@@ -337,7 +337,7 @@
         <div class="field">
           <label class="field-label" for="prefixInput">📁 接頭辞</label>
           <input type="text" id="prefixInput" value="photo" oninput="refreshOutputNames()">
-          <span class="field-desc">出力ファイル名の先頭文字（例: photo → photo_01_320x240.jpg）。</span>
+          <span class="field-desc">出力例: photo_03_4x3_20260804.jpg</span>
         </div>
         <div class="field">
           <label class="field-label" for="startNumInput">🔢 開始番号</label>
@@ -539,12 +539,16 @@
   let imageItems = [];
   let nextItemId = 1;
 
+  function formatYMD(ts) {
+    const d = new Date(ts || Date.now());
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}${m}${day}`;
+  }
+
   function getTodayStamp() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}${m}${d}`;
+    return formatYMD(Date.now());
   }
 
   function extractExifShootDate(arrayBuffer) {
@@ -685,6 +689,10 @@
     return orientation === 'portrait' ? { w: 240, h: 320 } : { w: 320, h: 240 };
   }
 
+  function getAspectLabel(orientation) {
+    return orientation === 'portrait' ? '3x4' : '4x3';
+  }
+
   function getPanCapability(item) {
     const { w: targetW, h: targetH } = getTargetDimensions(item.orientation);
     const img = item.img;
@@ -693,7 +701,13 @@
     }
 
     if (item.zoom < 1.0) {
-      return { movable: true, reason: '縮小表示（黒余白内で移動可）' };
+      const fitScale = Math.min(targetW / img.width, targetH / img.height);
+      const drawW = img.width * fitScale * item.zoom;
+      const drawH = img.height * fitScale * item.zoom;
+      if (targetW - drawW > 1 || targetH - drawH > 1) {
+        return { movable: true, reason: '縮小表示（黒余白内で縦横比維持のまま移動可）' };
+      }
+      return { movable: false, reason: '枠いっぱいのため移動余裕なし' };
     }
 
     const sourceAspect = img.width / img.height;
@@ -723,8 +737,9 @@
     const startNum = parseInt(document.getElementById('startNumInput').value, 10);
     const baseNum = Number.isNaN(startNum) ? 1 : startNum;
     const numStr = String(baseNum + index).padStart(2, '0');
-    const { w, h } = getTargetDimensions(item.orientation);
-    return `${prefix}_${numStr}_${w}x${h}.jpg`;
+    const aspect = getAspectLabel(item.orientation);
+    const shootStamp = formatYMD(item.shootTime);
+    return `${prefix}_${numStr}_${aspect}_${shootStamp}.jpg`;
   }
 
   function refreshOutputNames() {
@@ -748,7 +763,7 @@
         ]);
         const img = await loadHtmlImage(dataUrl);
         const exifDate = extractExifShootDate(buf);
-        const shootTime = exifDate ? exifDate.getTime() : (file.lastModified || 0);
+        const shootTime = exifDate ? exifDate.getTime() : (file.lastModified || Date.now());
 
         imageItems.push({
           id: nextItemId++,
@@ -846,16 +861,16 @@
             <div class="range-group">
               <label>向き:
                 <select onchange="updateProp(${item.id}, 'orientation', this.value)">
-                  <option value="landscape" ${item.orientation === 'landscape' ? 'selected' : ''}>横長 (320×240)</option>
-                  <option value="portrait" ${item.orientation === 'portrait' ? 'selected' : ''}>縦長 (240×320)</option>
+                  <option value="landscape" ${item.orientation === 'landscape' ? 'selected' : ''}>横長 (4x3 / 320×240)</option>
+                  <option value="portrait" ${item.orientation === 'portrait' ? 'selected' : ''}>縦長 (3x4 / 240×320)</option>
                 </select>
               </label>
-              <span class="field-desc">画面の向きに合わせて出力解像度を切り替えます。</span>
+              <span class="field-desc">画面の向きに合わせて出力解像度と比率表記を切り替えます。</span>
             </div>
             <div class="range-group">
               <span>倍率 (ズーム): <span id="valZ-${item.id}">${item.zoom.toFixed(1)}</span>倍</span>
               <input type="range" min="0.4" max="3.0" step="0.1" value="${item.zoom}" oninput="updateZoom(${item.id}, this.value)">
-              <span class="field-desc">1.0以下で縮小（空いた部分は黒）、1.0超で拡大切り抜きします。</span>
+              <span class="field-desc">1.0以下で縦横比維持縮小（空いた部分は黒）、1.0超で拡大切り抜きします。</span>
             </div>
             <div class="range-group">
               <span>横位置: <span id="valX-${item.id}">${item.offsetX}</span>%</span>
@@ -1023,8 +1038,9 @@
     ctx.imageSmoothingQuality = 'high';
 
     if (item.zoom < 1.0) {
-      const drawW = targetW * item.zoom;
-      const drawH = targetH * item.zoom;
+      const fitScale = Math.min(targetW / img.width, targetH / img.height);
+      const drawW = img.width * fitScale * item.zoom;
+      const drawH = img.height * fitScale * item.zoom;
       const freeX = Math.max(0, targetW - drawW);
       const freeY = Math.max(0, targetH - drawH);
       const dx = freeX * (item.offsetX / 100);
