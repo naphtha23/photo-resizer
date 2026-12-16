@@ -158,7 +158,7 @@
       font-size: 0.85rem;
     }
     textarea {
-      min-height: 260px;
+      min-height: 270px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.78rem;
     }
@@ -393,7 +393,7 @@
         <button class="btn-sub" onclick="document.getElementById('configFileInput').click()">📂 既存 config.txt 読込</button>
         <input type="file" id="configFileInput" accept=".txt,text/plain">
       </div>
-      <span class="field-desc">プリセットや既存ファイルの読み込み（ESP32の SAVE CFG 出力も可）で、フォームとテキストをまとめて更新できます。</span>
+      <span class="field-desc">プリセットや既存ファイルの読み込み（ESP32の 設定保存 出力も可）で、フォームとテキストをまとめて更新できます。</span>
 
       <div id="configValidationBox" class="warn-box" style="display:none;"></div>
 
@@ -433,6 +433,11 @@
 
       <div class="field-grid">
         <div class="field">
+          <label class="field-label" for="cfg_PHOTO_DIR">PHOTO_DIR</label>
+          <input type="text" id="cfg_PHOTO_DIR" value="/">
+          <span class="field-desc">JPEGを検索する基準フォルダ（例: / または /photos。サブフォルダも再帰読込）。</span>
+        </div>
+        <div class="field">
           <label class="field-label" for="cfg_SLIDE_SEC">SLIDE_SEC</label>
           <input type="number" id="cfg_SLIDE_SEC" min="1" max="3600" value="10">
           <span class="field-desc">次の写真に切り替わる間隔（秒・1〜3600）。</span>
@@ -442,14 +447,14 @@
           <input type="number" id="cfg_TIMEOUT_MIN" min="0" max="720" value="15">
           <span class="field-desc">無操作で画面を消灯するまでの時間（分・0〜720。0で常時点灯）。</span>
         </div>
+      </div>
+
+      <div class="field-grid">
         <div class="field">
           <label class="field-label" for="cfg_BRIGHTNESS">BRIGHTNESS</label>
           <input type="number" id="cfg_BRIGHTNESS" min="10" max="255" value="200">
           <span class="field-desc">起動時の画面バックライト輝度（10〜255）。</span>
         </div>
-      </div>
-
-      <div class="field-grid">
         <div class="field">
           <label class="field-label" for="cfg_MIN_BRIGHT">MIN_BRIGHT</label>
           <input type="number" id="cfg_MIN_BRIGHT" min="10" max="250" value="50">
@@ -460,14 +465,14 @@
           <input type="number" id="cfg_MAX_BRIGHT" min="60" max="255" value="255">
           <span class="field-desc">メニューの輝度切替で使う上限値（60〜255）。</span>
         </div>
-        <div class="field">
-          <label class="field-label" for="cfg_PAN_STEP_PX">PAN_STEP_PX</label>
-          <input type="number" id="cfg_PAN_STEP_PX" min="2" max="120" value="16">
-          <span class="field-desc">POSITION MOVE画面で上下左右ボタン1回あたりに動くpx量（2〜120）。</span>
-        </div>
       </div>
 
       <div class="field-grid">
+        <div class="field">
+          <label class="field-label" for="cfg_PAN_STEP_PX">PAN_STEP_PX</label>
+          <input type="number" id="cfg_PAN_STEP_PX" min="2" max="120" value="16">
+          <span class="field-desc">画像位置移動画面で上下左右ボタン1回あたりに動くpx量（2〜120）。</span>
+        </div>
         <div class="field">
           <label class="field-label" for="cfg_RANDOM">RANDOM</label>
           <select id="cfg_RANDOM">
@@ -481,6 +486,9 @@
           <input type="number" id="cfg_START_INDEX" min="0" max="199" value="0">
           <span class="field-desc">起動時に最初に表示する写真の番号（0始まり）。</span>
         </div>
+      </div>
+
+      <div class="field-grid">
         <div class="field">
           <label class="field-label" for="cfg_CLOCK">CLOCK</label>
           <select id="cfg_CLOCK">
@@ -489,9 +497,6 @@
           </select>
           <span class="field-desc">日付（左上）・時計（右上）を表示するか。</span>
         </div>
-      </div>
-
-      <div class="field-grid">
         <div class="field">
           <label class="field-label" for="cfg_CLOCK_SHIFT_PX">CLOCK_SHIFT_PX</label>
           <input type="number" id="cfg_CLOCK_SHIFT_PX" min="0" max="8" value="2">
@@ -1065,13 +1070,24 @@
 
   const cfgKeys = [
     'WIFI_SSID', 'WIFI_PASSWORD', 'NTP_SERVER', 'NTP_SYNC_ON_BOOT', 'NTP_RESYNC_MIN',
-    'SLIDE_SEC', 'TIMEOUT_MIN', 'BRIGHTNESS', 'MIN_BRIGHT', 'MAX_BRIGHT',
+    'PHOTO_DIR', 'SLIDE_SEC', 'TIMEOUT_MIN', 'BRIGHTNESS', 'MIN_BRIGHT', 'MAX_BRIGHT',
     'PAN_STEP_PX', 'RANDOM', 'START_INDEX', 'CLOCK',
     'CLOCK_SHIFT_PX', 'CLOCK_BG'
   ];
 
+  function normalizePhotoDirInput(raw) {
+    let p = String(raw || '').trim();
+    if (!p) return '/';
+    if (!p.startsWith('/')) p = '/' + p;
+    while (p.length > 1 && p.endsWith('/')) {
+      p = p.slice(0, -1);
+    }
+    return p;
+  }
+
   function buildConfigText() {
     const v = id => document.getElementById('cfg_' + id).value;
+    const photoDir = normalizePhotoDirInput(v('PHOTO_DIR'));
     return [
       '# ESP32 Photo Frame Config (/config.txt)',
       `WIFI_SSID=${v('WIFI_SSID')}`,
@@ -1080,6 +1096,7 @@
       `NTP_SYNC_ON_BOOT=${v('NTP_SYNC_ON_BOOT')}`,
       `NTP_RESYNC_MIN=${v('NTP_RESYNC_MIN')}`,
       '',
+      `PHOTO_DIR=${photoDir}`,
       `SLIDE_SEC=${v('SLIDE_SEC')}`,
       `TIMEOUT_MIN=${v('TIMEOUT_MIN')}`,
       `BRIGHTNESS=${v('BRIGHTNESS')}`,
@@ -1106,6 +1123,11 @@
     }
     if (resyncMin < 0 || resyncMin > 10080) {
       warnings.push('NTP_RESYNC_MIN は 0〜10080 の範囲を推奨します（0で定期再同期OFF）。');
+    }
+
+    const photoDirRaw = document.getElementById('cfg_PHOTO_DIR').value.trim();
+    if (!photoDirRaw) {
+      warnings.push('PHOTO_DIR が空欄のため、ルート（/）が基準になります。');
     }
 
     const slideSec = Number(document.getElementById('cfg_SLIDE_SEC').value);
@@ -1142,6 +1164,7 @@
     const k = rawKey.trim().toUpperCase();
     if (k === 'SSID') return 'WIFI_SSID';
     if (k === 'WIFI_PASS' || k === 'PASS') return 'WIFI_PASSWORD';
+    if (k === 'IMAGE_DIR') return 'PHOTO_DIR';
     return k;
   }
 
@@ -1156,6 +1179,9 @@
       let val = line.slice(eq + 1).trim();
       if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
         val = val.slice(1, -1);
+      }
+      if (key === 'PHOTO_DIR') {
+        val = normalizePhotoDirInput(val);
       }
       const el = document.getElementById('cfg_' + key);
       if (el) el.value = val;
@@ -1179,6 +1205,7 @@
 
   function applyPreset(name) {
     if (name === 'normal') {
+      document.getElementById('cfg_PHOTO_DIR').value = '/';
       document.getElementById('cfg_SLIDE_SEC').value = 10;
       document.getElementById('cfg_TIMEOUT_MIN').value = 15;
       document.getElementById('cfg_BRIGHTNESS').value = 200;
@@ -1186,6 +1213,7 @@
       document.getElementById('cfg_NTP_SYNC_ON_BOOT').value = '1';
       document.getElementById('cfg_NTP_RESYNC_MIN').value = 1440;
     } else if (name === 'clock') {
+      document.getElementById('cfg_PHOTO_DIR').value = '/';
       document.getElementById('cfg_SLIDE_SEC').value = 30;
       document.getElementById('cfg_TIMEOUT_MIN').value = 0;
       document.getElementById('cfg_BRIGHTNESS').value = 160;
@@ -1193,6 +1221,7 @@
       document.getElementById('cfg_CLOCK_SHIFT_PX').value = 3;
       document.getElementById('cfg_NTP_RESYNC_MIN').value = 1440;
     } else if (name === 'powersave') {
+      document.getElementById('cfg_PHOTO_DIR').value = '/';
       document.getElementById('cfg_SLIDE_SEC').value = 15;
       document.getElementById('cfg_TIMEOUT_MIN').value = 5;
       document.getElementById('cfg_BRIGHTNESS').value = 120;
